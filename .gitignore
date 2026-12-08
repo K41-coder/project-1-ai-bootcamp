@@ -1,0 +1,16 @@
+
+# Python
+__pycache__/
+*.pyc
+venv/
+venv312/
+.env
+
+# ChromaDB database
+chroma_db/
+
+# Private documents
+documents/
+
+# VS Code
+.vscode/
