@@ -1,10 +1,10 @@
- 🎓 NEXORA — Your Campus Problem-Solving Assistant
+ 🎓 FETARI — Your Campus Problem-Solving Assistant
 
 **Your campus problems, one smart solution.**
 
-NEXORA is an AI-powered campus problem-solving assistant designed to help students report campus issues, find lost belongings, and track submitted reports through one simple interface.
+FETARI is an AI-powered campus problem-solving assistant designed to help students report campus issues, find lost belongings, and track submitted reports through one simple interface.
 
-Built as part of the ASTU Excellence Club AI Bootcamp, NEXORA combines an AI agent with practical campus management features.
+Built as part of the ASTU Excellence Club AI Bootcamp, FETARI combines an AI agent with practical campus management features.
 
 ---
 
@@ -66,10 +66,9 @@ NEXORA/
 ├── nexora_logo.png
 ├── documents/
 └── chroma_db/
-
 ```
 
-**Note:** Private files such as `.env`, local databases, virtual environments, and uploaded photos should not be committed to GitHub.
+**Note:** Private files such as `.env`, local databases, virtual environments, and uploaded photos should not be committed to GitHub. The structure above shows files and folders used locally; some are intentionally excluded from the repository.
 
 ---
 
@@ -136,9 +135,9 @@ The application will open in your browser.
 
 ## 🌟 Project Goal
 
-NEXORA aims to make campus problem-solving more accessible by bringing AI assistance, reporting, lost-and-found listings, and report tracking into one platform.
+FETARI aims to make campus problem-solving more accessible by bringing AI assistance, reporting, lost-and-found listings, and report tracking into one platform.
 
-**NEXORA — Your campus problems, one smart solution.**
+**FETARI — Your campus problems, one smart solution.**
 
 ---
 
