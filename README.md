@@ -1,4 +1,4 @@
-# 🎓 FETARI — Your Campus Problem-Solving Assistant
+<img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/e0f4b1bb-0285-4d1d-92f6-8a59c874e70c" /># 🎓 FETARI — Your Campus Problem-Solving Assistant
 
 **Your campus problems, one smart solution.**
 
@@ -55,8 +55,7 @@ Built as part of the ASTU Excellence Club AI Bootcamp, FETARI combines an AI age
 ## 📁 Project Structure
 
 ```text
-document-rag-chatbot/
-│
+FETARI/
 ├── app.py
 ├── ingest.py
 ├── requirements.txt
@@ -65,11 +64,9 @@ document-rag-chatbot/
 ├── README.md
 ├── background.png
 ├── fetari_logo.png
-│
 ├── documents/
-├── chroma_db/
-├── item_photos/
-└── fetari_reports.db
+└── chroma_db/
+
 ```
 
 **Note:** Private files such as `.env`, local databases, virtual environments, and uploaded photos should not be committed to GitHub.
