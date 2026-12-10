@@ -14,3 +14,5 @@ documents/
 
 # VS Code
 .vscode/
+fetari_reports.db
+item_photos/
