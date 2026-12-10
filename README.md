@@ -1,4 +1,4 @@
-<img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/e0f4b1bb-0285-4d1d-92f6-8a59c874e70c" /># 🎓 FETARI — Your Campus Problem-Solving Assistant
+ 🎓 FETARI — Your Campus Problem-Solving Assistant
 
 **Your campus problems, one smart solution.**
 
