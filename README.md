@@ -1,45 +1,96 @@
-# doci
+# 🎓 FETARI — Your Campus Problem-Solving Assistant
 
-## About the Project
-doci is a Retrieval-Augmented Generation (RAG) chatbot that helps students interact with PDF study materials. Users can upload PDF documents and ask questions about their content.
+**Your campus problems, one smart solution.**
 
-## Features
-- Upload PDF documents.
-- Extract text from PDFs.
-- Split documents into smaller chunks.
-- Generate embeddings using Google Gemini.
-- Store document embeddings in ChromaDB.
-- Retrieve relevant document passages.
-- Generate answers using Gemini.
-- Interactive Streamlit interface.
+FETARI is an AI-powered campus problem-solving assistant designed to help students report campus issues, find lost belongings, and track submitted reports through one simple interface.
 
-## Technologies Used
-- Python
-- Streamlit
-- LangChain
-- Google Gemini API
-- ChromaDB
-- PyPDF
+Built as part of the ASTU Excellence Club AI Bootcamp, FETARI combines an AI agent with practical campus management features.
 
-## How It Works
-1. Upload a PDF document.
-2. Extract its text.
-3. Split the text into chunks.
-4. Generate embeddings.
-5. Store embeddings in ChromaDB.
-6. Retrieve relevant chunks when a question is asked.
-7. Use Gemini to generate an answer based on the retrieved context.
+---
 
-## Installation
+## 🚀 Features
 
-Clone the repository:
+### 🤖 AI Campus Assistant
+- Answers campus-related questions.
+- Guides students through reporting problems.
+- Uses available tools to perform specific tasks.
+- Maintains conversation context during a session.
+
+### 📝 Campus Problem Reporting
+- Submit reports for lost items, facility issues, service issues, and other problems.
+- Automatically generates a unique reference number.
+- Stores reports in a local SQLite database.
+
+### 🔍 Report Tracking
+- Check report details using a reference number.
+- View the current report status.
+- Supports statuses such as Submitted, In Progress, and Resolved.
+
+### 🎒 Found Items
+- Post items found around campus.
+- Add descriptions, locations, and dates.
+- Upload a photo or take one using the camera.
+- Browse and search found-item listings.
+
+### 📊 Admin Dashboard
+- View submitted reports.
+- See report statistics.
+- Update report statuses.
+
+---
+
+## 🛠️ Technologies Used
+
+| Technology | Purpose |
+|---|---|
+| Python | Main programming language |
+| Streamlit | User interface |
+| Google Gemini | AI model |
+| LangChain | AI agent and tool integration |
+| SQLite | Local database |
+| Python-dotenv | Environment variable management |
+
+---
+
+## 📁 Project Structure
+
+```text
+document-rag-chatbot/
+│
+├── app.py
+├── ingest.py
+├── requirements.txt
+├── .env
+├── .gitignore
+├── README.md
+├── background.png
+├── fetari_logo.png
+│
+├── documents/
+├── chroma_db/
+├── item_photos/
+└── fetari_reports.db
+```
+
+**Note:** Private files such as `.env`, local databases, virtual environments, and uploaded photos should not be committed to GitHub.
+
+---
+
+## ⚙️ Installation and Setup
+
+### 1. Clone the repository
 
 ```bash
 git clone https://github.com/K41-coder/project-1-ai-bootcamp.git
+```
+
+### 2. Open the project folder
+
+```bash
 cd project-1-ai-bootcamp
 ```
 
-Create a virtual environment and install dependencies:
+### 3. Create a virtual environment
 
 ```bash
 python -m venv venv
@@ -51,23 +102,50 @@ Activate it on Windows:
 venv\Scripts\activate
 ```
 
-Install packages:
+### 4. Install dependencies
 
 ```bash
 pip install -r requirements.txt
 ```
 
-Create a `.env` file and add your Gemini API key:
+### 5. Configure your Gemini API key
+
+Create a `.env` file in the project directory:
 
 ```env
-GOOGLE_API_KEY=your_api_key_here
+GOOGLE_API_KEY=your_gemini_api_key_here
 ```
 
-Run the chatbot:
+Replace the placeholder with your own API key. Never publish your actual API key.
+
+### 6. Run FETARI
 
 ```bash
 streamlit run app.py
 ```
 
-## Project Status
-Core RAG functionality and PDF upload interface implemented.
+The application will open in your browser.
+
+---
+
+## 🔐 Privacy and Limitations
+
+- The current version stores reports locally using SQLite.
+- Reports are not automatically sent to ASTU university staff.
+- The Admin Dashboard is a demonstration feature and does not yet have authentication.
+- The application is a bootcamp prototype and requires additional security and deployment work before real-world use.
+
+---
+
+## 🌟 Project Goal
+
+FETARI aims to make campus problem-solving more accessible by bringing AI assistance, reporting, lost-and-found listings, and report tracking into one platform.
+
+**FETARI — Your campus problems, one smart solution.**
+
+---
+
+## 👨‍💻 Developed for
+
+**ASTU Excellence Club — AI Bootcamp**
+
