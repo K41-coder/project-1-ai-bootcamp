@@ -24,13 +24,13 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 load_dotenv()
 
 st.set_page_config(
-    page_title="FETARI | Campus Assistant",
+    page_title="NEXORA | Campus Assistant",
     page_icon="🎓",
     layout="wide"
 )
 def go_back():
     st.session_state["nav_page"] = "Home"
-REPORT_DB = "fetari_reports.db"
+REPORT_DB = "nexora_reports.db"
 
 
 # ==================================================
@@ -149,7 +149,7 @@ def save_found_item(
 
 
 # ==================================================
-# 3. FETARI THEME — ELECTRIC MIDNIGHT
+# 3. NEXORA THEME — ELECTRIC MIDNIGHT
 # ==================================================
 
 def set_background(image_path="background.png"):
@@ -345,7 +345,7 @@ def save_campus_report(category: str, description: str, location: str) -> str:
     if not location.strip():
         raise ValueError("Please enter where it happened.")
 
-    report_id = "FET-" + uuid.uuid4().hex[:8].upper()
+    report_id = "NEX-" + uuid.uuid4().hex[:8].upper()
     created_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
     with sqlite3.connect(REPORT_DB) as conn:
@@ -390,7 +390,7 @@ def create_campus_report(
         f"SUCCESS: Report saved successfully. "
         f"Reference number: {report_id}. "
         f"Category: {category}. Status: Submitted. "
-        f"The report is saved locally in FETARI. "
+        f"The report is saved locally in NEXORA. "
         f"It has not been sent to university staff."
     )
 
@@ -537,7 +537,7 @@ agent_model = llm.bind_tools(TOOLS)
 # ==================================================
 
 SYSTEM_PROMPT = """
-You are FETARI, a helpful AI-powered campus problem-solving assistant.
+You are NEXORA, a helpful AI-powered campus problem-solving assistant.
 
 Your purpose is to help students handle campus problems.
 
@@ -743,10 +743,10 @@ if "nav_page" not in st.session_state:
 
 with st.sidebar:
 
-    if Path("fetari_logo.png").exists():
-        st.image("fetari_logo.png", width=150)
+    if Path("nexora_logo.png").exists():
+        st.image("nexora_logo.png", width=150)
 
-    st.title("FETARI")
+    st.title("NEXORA")
     st.caption("Your campus problem-solving assistant")
 
     page = st.radio(
@@ -778,14 +778,14 @@ with st.sidebar:
 
 if page == "Home":
 
-    st.title("Welcome to FETARI 👋")
+    st.title("Welcome to NEXORA 👋")
 
     st.markdown(
         "### Your campus problems, one smart solution."
     )
 
     st.write(
-        "FETARI helps you report campus problems, "
+        "NEXORA helps you report campus problems, "
         "find practical next steps, and track your reports."
     )
 
@@ -841,7 +841,7 @@ if page == "Home":
 
     # FEATURES
 
-    st.markdown("### What can FETARI help with?")
+    st.markdown("### What can NEXORA help with?")
 
     col1, col2, col3 = st.columns(3)
 
@@ -863,7 +863,7 @@ if page == "Home":
 
     st.markdown(
         "<div style='text-align:center; padding:15px;'>"
-        "<h4>FETARI 🎓</h4>"
+        "<h4>NEXORA 🎓</h4>"
         "<p>Your campus problem-solving assistant.</p>"
         "</div>",
         unsafe_allow_html=True
@@ -876,7 +876,7 @@ elif page == "Submit a Report":
     st.button("← Back to Home", on_click=go_back)
     st.title("📝 Submit a Campus Report")
     st.write(
-        "Fill in the details below. When you submit, FETARI will "
+        "Fill in the details below. When you submit, NEXORA will "
         "save your report and immediately give you a reference number."
     )
 
@@ -1071,7 +1071,7 @@ elif page == "Found Items":
 # ==================================================
 elif page == "AI Assistant":
     st.button("← Back to Home", on_click=go_back)
-    st.title("🤖 FETARI AI Assistant")
+    st.title("🤖 NEXORA AI Assistant")
     st.write("Your campus problems, one smart solution.")
 
     # Display previous chat messages
@@ -1080,7 +1080,7 @@ elif page == "AI Assistant":
             st.markdown(message["content"])
 
     # Chat input
-    user_input = st.chat_input("Ask FETARI for campus help...")
+    user_input = st.chat_input("Ask NEXORA for campus help...")
 
     if user_input:
         # Show the student's message
@@ -1094,7 +1094,7 @@ elif page == "AI Assistant":
 
         # Get response from the agent
         with st.chat_message("assistant"):
-            with st.spinner("FETARI is thinking..."):
+            with st.spinner("NEXORA is thinking..."):
                 answer = run_agent(user_input)
 
             st.markdown(answer)
@@ -1106,7 +1106,7 @@ elif page == "AI Assistant":
         })
 
     # Agent activity / tool trace
-    with st.expander("🔍 FETARI Agent Activity"):
+    with st.expander("🔍 NEXORA Agent Activity"):
         if st.session_state.agent_trace:
             for activity in st.session_state.agent_trace:
                 st.write("Tool:", activity["tool"])
@@ -1186,7 +1186,7 @@ elif page == "Track a Report":
 
 elif page == "Admin Dashboard":
     st.button("← Back to Home", on_click=go_back)
-    st.title("📊 FETARI Admin Dashboard")
+    st.title("📊 NEXORA Admin Dashboard")
 
     st.caption(
         "Local demonstration dashboard. "
