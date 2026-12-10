@@ -1,10 +1,10 @@
- 🎓 FETARI — Your Campus Problem-Solving Assistant
+# 🎓 NEXORA — Connecting Campus to Solutions
 
 **Your campus problems, one smart solution.**
 
-FETARI is an AI-powered campus problem-solving assistant designed to help students report campus issues, find lost belongings, and track submitted reports through one simple interface.
+NEXORA is an AI-powered campus problem-solving assistant designed to help students report campus issues, find lost belongings, track submitted reports, and access practical campus support through one simple interface.
 
-Built as part of the ASTU Excellence Club AI Bootcamp, FETARI combines an AI agent with practical campus management features.
+Built as part of the **ASTU Excellence Club AI Bootcamp**, NEXORA combines an AI assistant with practical campus management features.
 
 ---
 
@@ -55,7 +55,7 @@ Built as part of the ASTU Excellence Club AI Bootcamp, FETARI combines an AI age
 ## 📁 Project Structure
 
 ```text
-FETARI/
+NEXORA/
 ├── app.py
 ├── ingest.py
 ├── requirements.txt
@@ -63,13 +63,12 @@ FETARI/
 ├── .gitignore
 ├── README.md
 ├── background.png
-├── fetari_logo.png
+├── nexora_logo.png
 ├── documents/
 └── chroma_db/
-
 ```
 
-**Note:** Private files such as `.env`, local databases, virtual environments, and uploaded photos should not be committed to GitHub.
+**Note:** Private files such as `.env`, local databases, virtual environments, and uploaded photos should not be committed to GitHub. The structure above shows files and folders used locally; some are intentionally excluded from the repository.
 
 ---
 
@@ -115,34 +114,10 @@ GOOGLE_API_KEY=your_gemini_api_key_here
 
 Replace the placeholder with your own API key. Never publish your actual API key.
 
-### 6. Run FETARI
+### 6. Run NEXORA
 
 ```bash
 streamlit run app.py
 ```
 
-The application will open in your browser.
-
----
-
-## 🔐 Privacy and Limitations
-
-- The current version stores reports locally using SQLite.
-- Reports are not automatically sent to ASTU university staff.
-- The Admin Dashboard is a demonstration feature and does not yet have authentication.
-- The application is a bootcamp prototype and requires additional security and deployment work before real-world use.
-
----
-
-## 🌟 Project Goal
-
-FETARI aims to make campus problem-solving more accessible by bringing AI assistance, reporting, lost-and-found listings, and report tracking into one platform.
-
-**FETARI — Your campus problems, one smart solution.**
-
----
-
-## 👨‍💻 Developed for
-
-**ASTU Excellence Club — AI Bootcamp**
-
+The
