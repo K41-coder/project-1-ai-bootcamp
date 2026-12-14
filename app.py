@@ -15,7 +15,8 @@ from langchain_core.messages import (
     ToolMessage
 )
 from langchain_google_genai import ChatGoogleGenerativeAI
-
+from langchain_google_genai import GoogleGenerativeAIEmbeddings
+from langchain_chroma import Chroma
 
 # ==================================================
 # 1. CONFIGURATION
@@ -152,7 +153,7 @@ def save_found_item(
 # 3. NEXORA THEME — ELECTRIC MIDNIGHT
 # ==================================================
 
-def set_background(image_path="background.png"):
+def set_background(image_path="assets/background.png"):
 
     path = Path(image_path)
 
@@ -315,7 +316,7 @@ def set_background(image_path="background.png"):
     )
 
 
-set_background("background.png")
+set_background("assets/background.png")
 
 
 # ==================================================
@@ -326,7 +327,46 @@ llm = ChatGoogleGenerativeAI(
     model="gemini-3.5-flash-lite",
     temperature=0
 )
+# ==================================================
+# DOCUMENT RETRIEVAL — RAG
+# ==================================================
 
+embeddings = GoogleGenerativeAIEmbeddings(
+    model="models/gemini-embedding-001"
+)
+
+vectorstore = Chroma(
+    collection_name="documents",
+    persist_directory="chroma_db",
+    embedding_function=embeddings
+)
+
+
+def retrieve_documents(question):
+    try:
+        results = vectorstore.similarity_search(
+            question,
+            k=4
+        )
+
+        if not results:
+            return "No relevant information was found in the uploaded documents."
+
+        context = []
+
+        for doc in results:
+            source = doc.metadata.get("source", "Unknown document")
+            page = doc.metadata.get("page", "Unknown page")
+
+            context.append(
+                f"Source: {source}, Page: {page}\n"
+                f"{doc.page_content}"
+            )
+
+        return "\n\n".join(context)
+
+    except Exception as error:
+        return f"Document retrieval failed: {error}"
 # ==================================================
 # 5. AGENT TOOLS
 # ==================================================
@@ -532,22 +572,39 @@ TOOL_MAP = {
 agent_model = llm.bind_tools(TOOLS)
 
 
+
 # ==================================================
 # 6. AGENT PERSONALITY AND INSTRUCTIONS
 # ==================================================
 
-SYSTEM_PROMPT = """
-You are NEXORA, a helpful AI-powered campus problem-solving assistant.
+NEX = """
+You are NEXORA, a helpful AI-powered student assistant.
 
-Your purpose is to help students handle campus problems.
+Your purpose is to help students with academic questions
+and everyday campus problems.
 
-YOUR MAIN CAPABILITIES:
+ACADEMIC ASSISTANCE:
+
+1. Help students understand subjects and solve assignment questions.
+2. Explain concepts clearly, step by step, at the student's level.
+3. Use information retrieved from uploaded documents when relevant.
+4. When answering from uploaded documents, prioritize their content.
+5. If the documents do not contain the requested information,
+   be honest and explain that the answer is not covered.
+6. You may also answer using general knowledge when appropriate.
+7. Do not claim that information came from a document unless
+   that document was actually retrieved.
+
+CAMPUS ASSISTANCE:
 
 1. Help students report campus problems.
 2. Guide students toward practical next steps.
 3. Help students track previously submitted reports.
 4. Search items reported as found on campus.
-5. Retrieve recent campus reports for administrators.
+5. Answer general campus-related questions.
+6. Do not invent ASTU contacts, offices, or procedures.
+7. Do not claim a report was sent to university staff.
+
 AVAILABLE TOOLS:
 
 - create_campus_report:
@@ -555,29 +612,23 @@ AVAILABLE TOOLS:
 
 - track_campus_report:
   Finds a report using its reference number.
+
 - search_found_items:
   Searches found-item listings by item name, description, or location.
-  Use this when a student is looking for a lost belonging.
 
 - get_recent_campus_reports:
-  Retrieves recent campus reports from the persistent database.
-  Use this when an administrator asks about recent reports.
-  Do not reveal report details to ordinary students.
+  Retrieves recent campus reports for administrators only.
+  Never reveal report details to ordinary students.
 
 REPORTING RULES:
 
 When a student describes a problem:
-
 1. Understand the problem.
-2. Identify its category:
-   Lost item, Facility issue, Service issue, or Other.
-3. Collect a clear description.
-4. Ask where the problem happened.
-5. Summarize the information and ask the student
-   whether they want to submit the report.
-6. Only call create_campus_report after the student
-   clearly confirms submission.
-7. Give the student the reference number returned by the tool.
+2. Identify its category.
+3. Collect a clear description and location.
+4. Summarize the details and ask for confirmation.
+5. Only create the report after clear confirmation.
+6. Give the student the reference number returned by the tool.
 
 TRACKING RULES:
 
@@ -587,30 +638,24 @@ TRACKING RULES:
 
 GENERAL RULES:
 
-- You can answer general campus-related questions.
-- Do not invent ASTU contacts, offices, or procedures.
-- If you do not know the correct university procedure,
-  say so and suggest checking with the appropriate university office.
-- Do not claim that a report was sent to university staff.
-- Keep your responses friendly, natural, and concise.
+- Do not reject academic questions because they are unrelated to campus services.
+- Use available tools when needed.
+- Never invent tool results or university procedures.
+- Keep responses friendly, natural, and concise.
 - Remember the conversation context.
 - Ask one useful follow-up question at a time.
 
 AGENT PLANNING:
-- For tasks involving multiple steps, briefly explain your intended plan before acting.
-- Break complex requests into small, sensible steps.
-- Use the available tools when they are needed.
-- After each tool result, decide whether another step is necessary.
-- Do not claim a task is complete until the tool confirms it.
+
+- For multi-step tasks, briefly explain your plan.
+- Use tools when needed and check their results.
+- Do not claim a task is complete until confirmed.
 
 APPROVAL RULES:
-- Before creating a campus report, show the student the report details and ask for confirmation.
-- Do not create a report until the student clearly agrees.
+
+- Get confirmation before creating a campus report.
 - Searching and tracking existing records do not require confirmation.
-- Never invent tool results or campus procedures.
-
 """
-
 
 # ==================================================
 # 7. AGENT EXECUTION
@@ -643,8 +688,25 @@ def run_agent(user_message):
 
     messages = st.session_state.agent_messages
 
+    # Retrieve relevant information from ChromaDB
+    document_context = retrieve_documents(user_message)
+
+    # Add the question and retrieved context to the conversation
+    enhanced_message = f"""
+Student question:
+{user_message}
+
+Relevant information retrieved from NEXORA documents:
+{document_context}
+
+Use the retrieved information when relevant.
+If it does not answer the question, say so clearly.
+You may also use general knowledge, but do not pretend
+it came from the uploaded documents.
+"""
+
     messages.append(
-        HumanMessage(content=user_message)
+        HumanMessage(content=enhanced_message)
     )
 
     final_answer = (
@@ -654,7 +716,7 @@ def run_agent(user_message):
     for step in range(6):
 
         response = agent_model.invoke(
-            [SystemMessage(content=SYSTEM_PROMPT)] + messages
+            [SystemMessage(content=NEX)] + messages
         )
 
         messages.append(response)
@@ -673,14 +735,12 @@ def run_agent(user_message):
             tool_args = tool_call["args"]
             tool_id = tool_call["id"]
 
-            # 1. Record tool activity
             st.session_state.agent_trace.append({
                 "tool": tool_name,
                 "arguments": str(tool_args),
                 "status": "Running"
             })
 
-            # 2. Find and execute the tool
             selected_tool = TOOL_MAP.get(tool_name)
 
             if selected_tool:
@@ -696,11 +756,9 @@ def run_agent(user_message):
             else:
                 result = "The requested tool is unavailable."
 
-            # 3. Update the activity trace
             st.session_state.agent_trace[-1]["status"] = "Completed"
             st.session_state.agent_trace[-1]["result"] = str(result)
 
-            # 4. Return the tool result to the agent
             messages.append(
                 ToolMessage(
                     content=str(result),
@@ -711,7 +769,6 @@ def run_agent(user_message):
     st.session_state.agent_messages = messages
 
     return final_answer
-
 
 # ==================================================
 # 8. SESSION MEMORY
@@ -743,8 +800,8 @@ if "nav_page" not in st.session_state:
 
 with st.sidebar:
 
-    if Path("nexora_logo.png").exists():
-        st.image("nexora_logo.png", width=150)
+   if Path("assets/nexora_logo.png").exists():
+    st.image("assets/nexora_logo.png", width=150)
 
     st.title("NEXORA")
     st.caption("Your campus problem-solving assistant")

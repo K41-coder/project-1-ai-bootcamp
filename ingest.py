@@ -64,12 +64,24 @@ if __name__ == "__main__":
     embeddings = GoogleGenerativeAIEmbeddings(
     model="models/gemini-embedding-001"
 )
+vectorstore = Chroma(
+    collection_name="documents",
+    persist_directory=DB_DIR,
+    embedding_function=embeddings
+)
 
-    vectorstore = Chroma.from_documents(
-        documents=chunks,
-        embedding=embeddings,
-        persist_directory=DB_DIR,
-        collection_name="documents"
-    )
+import time
 
-    print("Documents successfully saved in ChromaDB!")
+batch_size = 50
+
+for start in range(0, len(chunks), batch_size):
+    batch = chunks[start:start + batch_size]
+
+    vectorstore.add_documents(batch)
+
+    print(f"Saved {min(start + batch_size, len(chunks))}/{len(chunks)} chunks")
+
+    if start + batch_size < len(chunks):
+        time.sleep(65)
+
+print("Documents successfully saved in ChromaDB!")
