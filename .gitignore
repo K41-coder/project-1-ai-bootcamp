@@ -1,0 +1,31 @@
+
+# Python
+__pycache__/
+*.pyc
+venv/
+venv312/
+.env
+
+# ChromaDB database
+chroma_db/
+
+# Private documents
+documents/
+
+# VS Code
+.vscode/
+nexora_reports.db
+item_photos/
+.venv/
+fetari_reports.db
+*.py[cod]
+
+# Local Python environment and files
+venv/
+venv312/
+venv312_new/
+.venv/
+pip
+python
+app.py backup.txt
+.env
