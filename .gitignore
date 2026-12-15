@@ -7,7 +7,7 @@ venv312/
 .env
 
 # ChromaDB database
-chroma_db/
+
 
 # Private documents
 documents/
