@@ -1,13 +1,13 @@
 import sqlite3
-import streamlit as st
+import streamlit as st # pyright: ignore[reportMissingImports]
 
-from langchain_core.tools import tool
-from langchain_core.messages import (
+from langchain_core.tools import tool # pyright: ignore[reportMissingImports]
+from langchain_core.messages import ( # pyright: ignore[reportMissingImports]
     SystemMessage,
     HumanMessage,
     ToolMessage
 )
-from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_google_genai import ChatGoogleGenerativeAI # pyright: ignore[reportMissingImports]
 
 from .database import REPORT_DB, save_campus_report
 from .rag import retrieve_documents

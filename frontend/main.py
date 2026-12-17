@@ -1,77 +1,29 @@
-# 1. Imports
-import streamlit as st
-import sqlite3
 import base64
-from pathlib import Path
-from dotenv import load_dotenv
-
-from backend.database import (
-    REPORT_DB,
-    initialize_database,
-    save_item_photo,
-    save_found_item,
-    save_campus_report,
-)
-
-from backend.agent import run_agent
-
-# 2. Load environment variables
-load_dotenv()
-
-# 3. Initialize the database once
-initialize_database()
-
-# 4. Continue with your app code
-# ==================================================
-# 1. CONFIGURATION
-# ==================================================
-
-load_dotenv()
-
-st.set_page_config(
-    page_title="NEXORA | Campus Assistant",
-    page_icon="🎓",
-    layout="wide"
-)
-def go_back():
-    st.session_state["nav_page"] = "Home"
-REPORT_DB = "nexora_reports.db"
-
-
-
-# ==================================================
-# SAVE FOUND ITEM PHOTO
-# ==================================================
-
-def save_item_photo(photo):
-
-    if photo is None:
-        return None
-
-    upload_dir = Path("item_photos")
-    upload_dir.mkdir(exist_ok=True)
-
-import streamlit as st
+import os
 import sqlite3
 import uuid
-import base64
-
-from pathlib import Path
+from contextlib import contextmanager
 from datetime import datetime
-from dotenv import load_dotenv
+from pathlib import Path
 
-from langchain_core.tools import tool
-from langchain_core.messages import (
-    SystemMessage,
-    HumanMessage,
-    ToolMessage
-)
-from langchain_google_genai import ChatGoogleGenerativeAI
-from langchain_google_genai import GoogleGenerativeAIEmbeddings
+import streamlit as st
+from dotenv import load_dotenv
 from langchain_chroma import Chroma
+from langchain_core.messages import (
+    AIMessage,
+    HumanMessage,
+    SystemMessage,
+    ToolMessage,
+)
+from langchain_core.tools import tool
+from langchain_google_genai import (
+    ChatGoogleGenerativeAI,
+    GoogleGenerativeAIEmbeddings,
+)
 
 # ==================================================
 # 1. CONFIGURATION
+# (set_page_config must be the first Streamlit call)
 # ==================================================
 
 load_dotenv()
@@ -79,22 +31,39 @@ load_dotenv()
 st.set_page_config(
     page_title="NEXORA | Campus Assistant",
     page_icon="🎓",
-    layout="wide"
+    layout="wide",
 )
-def go_back():
-    st.session_state["nav_page"] = "Home"
+
 REPORT_DB = "nexora_reports.db"
+PHOTO_DIR = Path("item_photos")
+MODEL_NAME = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+EMBEDDING_MODEL = "models/gemini-embedding-001"
+REPORT_CATEGORIES = ["Lost item", "Facility issue", "Service issue", "Other"]
+REPORT_STATUSES = ["Submitted", "In Progress", "Resolved"]
 
 
 # ==================================================
 # 2. DATABASE
 # ==================================================
 
+@contextmanager
+def get_conn():
+    """Open a connection, commit on success, and always close it."""
+    conn = sqlite3.connect(REPORT_DB)
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
 def initialize_database():
-
-    with sqlite3.connect(REPORT_DB) as conn:
-
-        conn.execute("""
+    with get_conn() as conn:
+        conn.execute(
+            """
             CREATE TABLE IF NOT EXISTS reports (
                 id TEXT PRIMARY KEY,
                 category TEXT NOT NULL,
@@ -103,9 +72,10 @@ def initialize_database():
                 created_at TEXT NOT NULL,
                 status TEXT NOT NULL
             )
-        """)
-
-        conn.execute("""
+            """
+        )
+        conn.execute(
+            """
             CREATE TABLE IF NOT EXISTS found_items (
                 id TEXT PRIMARY KEY,
                 item_name TEXT NOT NULL,
@@ -115,55 +85,54 @@ def initialize_database():
                 posted_at TEXT NOT NULL,
                 status TEXT NOT NULL
             )
-        """)
+            """
+        )
 
-        # Add image_path to existing databases safely
+        # Add image_path to older databases safely
         columns = [
-            row[1] for row in conn.execute(
-                "PRAGMA table_info(found_items)"
-            ).fetchall()
+            row[1]
+            for row in conn.execute("PRAGMA table_info(found_items)").fetchall()
         ]
-
         if "image_path" not in columns:
-            conn.execute(
-                "ALTER TABLE found_items ADD COLUMN image_path TEXT"
-            )
+            conn.execute("ALTER TABLE found_items ADD COLUMN image_path TEXT")
 
 
 initialize_database()
 
 
-# ==================================================
-# SAVE FOUND ITEM PHOTO
-# ==================================================
+def normalize_reference(reference: str) -> str:
+    """Accept 'A1B2C3D4' or 'nex-a1b2c3d4' and return 'NEX-A1B2C3D4'."""
+    ref = reference.strip().upper()
+    if ref and not ref.startswith("NEX-"):
+        ref = "NEX-" + ref
+    return ref
+
 
 def save_item_photo(photo):
-
     if photo is None:
         return None
 
-    upload_dir = Path("item_photos")
-    upload_dir.mkdir(exist_ok=True)
+    PHOTO_DIR.mkdir(exist_ok=True)
 
-    extension = Path(photo.name).suffix.lower()
+    # Camera captures may have no usable extension, so default to .jpg
+    extension = Path(photo.name or "").suffix.lower() or ".jpg"
 
     if extension not in [".jpg", ".jpeg", ".png", ".webp"]:
         raise ValueError("Please upload a JPG, PNG, or WEBP image.")
 
-    filename = f"{uuid.uuid4().hex}{extension}"
-    image_path = upload_dir / filename
-
+    image_path = PHOTO_DIR / f"{uuid.uuid4().hex}{extension}"
     image_path.write_bytes(photo.getvalue())
 
     return str(image_path)
+
+
 def save_found_item(
     item_name: str,
     description: str,
     location: str,
     found_at: str,
-    image_path=None
+    image_path=None,
 ) -> str:
-
     if not item_name.strip():
         raise ValueError("Please enter the item name.")
     if not description.strip():
@@ -176,7 +145,7 @@ def save_found_item(
     item_id = "FOUND-" + uuid.uuid4().hex[:8].upper()
     posted_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-    with sqlite3.connect(REPORT_DB) as conn:
+    with get_conn() as conn:
         conn.execute(
             """
             INSERT INTO found_items
@@ -192,13 +161,43 @@ def save_found_item(
                 found_at.strip(),
                 posted_at,
                 "Available",
-                image_path
-            )
+                image_path,
+            ),
         )
 
     return item_id
 
 
+def save_campus_report(category: str, description: str, location: str) -> str:
+    """Save a report and return its generated reference number."""
+    if category not in REPORT_CATEGORIES:
+        raise ValueError("Please choose a valid report category.")
+    if not description.strip():
+        raise ValueError("Please describe the problem.")
+    if not location.strip():
+        raise ValueError("Please enter where it happened.")
+
+    report_id = "NEX-" + uuid.uuid4().hex[:8].upper()
+    created_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    with get_conn() as conn:
+        conn.execute(
+            """
+            INSERT INTO reports
+            (id, category, description, location, created_at, status)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (
+                report_id,
+                category,
+                description.strip(),
+                location.strip(),
+                created_at,
+                "Submitted",
+            ),
+        )
+
+    return report_id
 
 
 # ==================================================
@@ -206,16 +205,12 @@ def save_found_item(
 # ==================================================
 
 def set_background(image_path="assets/background.png"):
-
     path = Path(image_path)
 
-    background_style = "#10182B"
+    background_style = "background: #10182B;"
 
     if path.exists():
-        encoded = base64.b64encode(
-            path.read_bytes()
-        ).decode()
-
+        encoded = base64.b64encode(path.read_bytes()).decode()
         background_style = f"""
             background-image:
                 linear-gradient(
@@ -232,20 +227,17 @@ def set_background(image_path="assets/background.png"):
         f"""
         <style>
 
-        /* Main background */
         .stApp {{
             {background_style}
             color: #E8EDF5;
         }}
 
-        /* Main content spacing */
         .block-container {{
             max-width: 1150px;
             padding-top: 2rem;
             padding-bottom: 3rem;
         }}
 
-        /* Sidebar */
         [data-testid="stSidebar"] {{
             background: rgba(8, 11, 18, 0.97);
             border-right: 1px solid #527FA8;
@@ -255,16 +247,14 @@ def set_background(image_path="assets/background.png"):
             color: #E8EDF5;
         }}
 
-        /* Headings */
         h1, h2, h3, h4 {{
             color: #F2F5FA !important;
         }}
 
-        /* General text */
         p, label, .stMarkdown {{
             color: #D5DFEA;
         }}
-               /* FORCE VISIBLE CARD BORDERS */
+
         [data-testid="stVerticalBlockBorderWrapper"] {{
             border: 2px solid #48B9C9 !important;
             border-radius: 14px !important;
@@ -273,29 +263,30 @@ def set_background(image_path="assets/background.png"):
             background-color: #202F49 !important;
         }}
 
-        [data-testid="stVerticalBlockBorderWrapper"] > div {{
-            border: 2px solid #48B9C9 !important;
-            border-radius: 14px !important;
-        }}
-
-        /* EXPANDER BORDERS */
         [data-testid="stExpander"] {{
             border: 2px solid #F0B85A !important;
             border-radius: 14px !important;
         }}
 
-        /* INPUT BORDERS */
         .stTextInput input,
         .stTextArea textarea {{
+            background: #202F49;
+            color: #FFFFFF;
             border: 2px solid #48B9C9 !important;
+            border-radius: 10px;
         }}
 
-        /* DIVIDER COLOR */
-        hr {{
-            border-top: 1px solid #527FA8 !important;
+        .stTextInput input:focus,
+        .stTextArea textarea:focus {{
+            border-color: #48B9C9;
+            box-shadow: 0 0 0 1px #48B9C9;
         }}
 
-        /* Buttons */
+        .stSelectbox div[data-baseweb="select"] {{
+            background: #202F49;
+            border-radius: 10px;
+        }}
+
         .stButton > button,
         .stFormSubmitButton > button {{
             background: #527FA8;
@@ -313,46 +304,20 @@ def set_background(image_path="assets/background.png"):
             border: 1px solid #48B9C9;
         }}
 
-        /* Input fields */
-        .stTextInput input,
-        .stTextArea textarea {{
-            background: #202F49;
-            color: #FFFFFF;
-            border: 1px solid #648FB5;
-            border-radius: 10px;
-        }}
-
-        /* Select boxes */
-        .stSelectbox div[data-baseweb="select"] {{
-            background: #202F49;
-            border-radius: 10px;
-        }}
-
-        /* Focused inputs */
-        .stTextInput input:focus,
-        .stTextArea textarea:focus {{
-            border-color: #48B9C9;
-            box-shadow: 0 0 0 1px #48B9C9;
-        }}
-
-        /* Dividers */
         hr {{
-            border-color: #527FA8;
+            border-color: #527FA8 !important;
             opacity: 0.65;
         }}
 
-        /* Alerts */
         [data-testid="stAlert"] {{
             border-radius: 12px;
             border: 1px solid #527FA8;
         }}
 
-        /* Links */
         a {{
             color: #48B9C9 !important;
         }}
 
-        /* Scrollbar */
         ::-webkit-scrollbar {{
             width: 8px;
         }}
@@ -364,7 +329,7 @@ def set_background(image_path="assets/background.png"):
 
         </style>
         """,
-        unsafe_allow_html=True
+        unsafe_allow_html=True,
     )
 
 
@@ -372,94 +337,15 @@ set_background("assets/background.png")
 
 
 # ==================================================
-# 4. AI MODEL
+# 4. AGENT TOOLS
 # ==================================================
-
-llm = ChatGoogleGenerativeAI(
-    model="gemini-3.5-flash-lite",
-    temperature=0
-)
-# ==================================================
-# DOCUMENT RETRIEVAL — RAG
-# ==================================================
-
-embeddings = GoogleGenerativeAIEmbeddings(
-    model="models/gemini-embedding-001"
-)
-
-vectorstore = Chroma(
-    collection_name="documents",
-    persist_directory="chroma_db",
-    embedding_function=embeddings
-)
-
-
-def retrieve_documents(question):
-    try:
-        results = vectorstore.similarity_search(
-            question,
-            k=4
-        )
-
-        if not results:
-            return "No relevant information was found in the uploaded documents."
-
-        context = []
-
-        for doc in results:
-            source = doc.metadata.get("source", "Unknown document")
-            page = doc.metadata.get("page", "Unknown page")
-
-            context.append(
-                f"Source: {source}, Page: {page}\n"
-                f"{doc.page_content}"
-            )
-
-        return "\n\n".join(context)
-
-    except Exception as error:
-        return f"Document retrieval failed: {error}"
-# ==================================================
-# 5. AGENT TOOLS
-# ==================================================
-
-
-
-
-def save_campus_report(category: str, description: str, location: str) -> str:
-    """Save a report and return its generated reference number."""
-    allowed_categories = ["Lost item", "Facility issue", "Service issue", "Other"]
-
-    if category not in allowed_categories:
-        raise ValueError("Please choose a valid report category.")
-    if not description.strip():
-        raise ValueError("Please describe the problem.")
-    if not location.strip():
-        raise ValueError("Please enter where it happened.")
-
-    report_id = "NEX-" + uuid.uuid4().hex[:8].upper()
-    created_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
-    with sqlite3.connect(REPORT_DB) as conn:
-        conn.execute(
-            """
-            INSERT INTO reports
-            (id, category, description, location, created_at, status)
-            VALUES (?, ?, ?, ?, ?, ?)
-            """,
-            (report_id, category, description.strip(), location.strip(),
-             created_at, "Submitted")
-        )
-
-    return report_id
-
 
 @tool
 def create_campus_report(
     category: str,
     description: str,
     location: str,
-    confirmed: bool = False
+    confirmed: bool = False,
 ) -> str:
     """
     Create and save a campus problem report.
@@ -501,7 +387,7 @@ def search_found_items(query: str) -> str:
 
     search_term = f"%{query}%"
 
-    with sqlite3.connect(REPORT_DB) as conn:
+    with get_conn() as conn:
         results = conn.execute(
             """
             SELECT id, item_name, description, location,
@@ -513,14 +399,13 @@ def search_found_items(query: str) -> str:
             ORDER BY posted_at DESC
             LIMIT 10
             """,
-            (search_term, search_term, search_term)
+            (search_term, search_term, search_term),
         ).fetchall()
 
     if not results:
         return "No matching found items were listed in the database."
 
     matches = []
-
     for item in results:
         matches.append(
             f"Reference: {item[0]}\n"
@@ -533,6 +418,7 @@ def search_found_items(query: str) -> str:
 
     return "\n\n".join(matches)
 
+
 @tool
 def track_campus_report(reference_number: str) -> str:
     """
@@ -540,10 +426,9 @@ def track_campus_report(reference_number: str) -> str:
     Use this when a student wants to check report progress.
     """
 
-    reference_number = reference_number.strip().upper()
+    reference_number = normalize_reference(reference_number)
 
-    with sqlite3.connect(REPORT_DB) as conn:
-
+    with get_conn() as conn:
         report = conn.execute(
             """
             SELECT id, category, description,
@@ -551,7 +436,7 @@ def track_campus_report(reference_number: str) -> str:
             FROM reports
             WHERE id = ?
             """,
-            (reference_number,)
+            (reference_number,),
         ).fetchone()
 
     if not report:
@@ -571,58 +456,51 @@ def track_campus_report(reference_number: str) -> str:
     )
 
 
-@tool
-def get_recent_campus_reports(limit: int = 5) -> str:
-    """
-    Retrieve recent campus reports from the persistent database.
-    Use this when an administrator asks for a summary of recent reports.
-    """
-
-    limit = max(1, min(limit, 10))
-
-    with sqlite3.connect(REPORT_DB) as conn:
-        results = conn.execute(
-            """
-            SELECT id, category, description, location,
-                   status, created_at
-            FROM reports
-            ORDER BY created_at DESC
-            LIMIT ?
-            """,
-            (limit,)
-        ).fetchall()
-
-    if not results:
-        return "There are no campus reports saved yet."
-
-    reports = []
-
-    for report in results:
-        reports.append(
-            f"Reference: {report[0]}\n"
-            f"Category: {report[1]}\n"
-            f"Description: {report[2]}\n"
-            f"Location: {report[3]}\n"
-            f"Status: {report[4]}\n"
-            f"Created: {report[5]}"
-        )
-
-    return "\n\n".join(reports)
-
-
 TOOLS = [
     create_campus_report,
     track_campus_report,
-    search_found_items
-   
+    search_found_items,
 ]
 
-TOOL_MAP = {
-    item.name: item for item in TOOLS
-}
+TOOL_MAP = {item.name: item for item in TOOLS}
 
-agent_model = llm.bind_tools(TOOLS)
 
+# ==================================================
+# 5. AI MODEL AND DOCUMENT RETRIEVAL (RAG)
+# ==================================================
+
+@st.cache_resource
+def get_ai_components():
+    """Create the model and vector store once, not on every rerun."""
+    llm = ChatGoogleGenerativeAI(model=MODEL_NAME, temperature=0)
+    embeddings = GoogleGenerativeAIEmbeddings(model=EMBEDDING_MODEL)
+    vectorstore = Chroma(
+        collection_name="documents",
+        persist_directory="chroma_db",
+        embedding_function=embeddings,
+    )
+    return llm.bind_tools(TOOLS), vectorstore
+
+
+def retrieve_documents(vectorstore, question):
+    try:
+        results = vectorstore.similarity_search(question, k=4)
+
+        if not results:
+            return "No relevant information was found in the uploaded documents."
+
+        context = []
+        for doc in results:
+            source = doc.metadata.get("source", "Unknown document")
+            page = doc.metadata.get("page", "Unknown page")
+            context.append(
+                f"Source: {source}, Page: {page}\n{doc.page_content}"
+            )
+
+        return "\n\n".join(context)
+
+    except Exception as error:
+        return f"Document retrieval failed: {error}"
 
 
 # ==================================================
@@ -668,10 +546,6 @@ AVAILABLE TOOLS:
 - search_found_items:
   Searches found-item listings by item name, description, or location.
 
-- get_recent_campus_reports:
-  Retrieves recent campus reports for administrators only.
-  Never reveal report details to ordinary students.
-
 REPORTING RULES:
 
 When a student describes a problem:
@@ -709,41 +583,43 @@ APPROVAL RULES:
 - Searching and tracking existing records do not require confirmation.
 """
 
+
 # ==================================================
 # 7. AGENT EXECUTION
 # ==================================================
 
 def get_response_content(content):
-
     if isinstance(content, str):
         return content
 
     if isinstance(content, list):
-
         parts = []
-
         for item in content:
-
             if isinstance(item, dict):
                 if item.get("type") == "text":
                     parts.append(item.get("text", ""))
-
             elif isinstance(item, str):
                 parts.append(item)
-
         return "\n".join(parts)
 
     return str(content)
 
 
 def run_agent(user_message):
+    default_answer = "I couldn't complete that request. Please try again."
 
-    messages = st.session_state.agent_messages
+    try:
+        agent_model, vectorstore = get_ai_components()
+    except Exception as error:
+        return (
+            "NEXORA's AI could not start. Check that GOOGLE_API_KEY is set "
+            f"in your .env file and the model name is valid.\n\nDetails: {error}"
+        )
 
-    # Retrieve relevant information from ChromaDB
-    document_context = retrieve_documents(user_message)
+    history = st.session_state.agent_messages
 
-    # Add the question and retrieved context to the conversation
+    document_context = retrieve_documents(vectorstore, user_message)
+
     enhanced_message = f"""
 Student question:
 {user_message}
@@ -757,73 +633,71 @@ You may also use general knowledge, but do not pretend
 it came from the uploaded documents.
 """
 
-    messages.append(
-        HumanMessage(content=enhanced_message)
-    )
+    working = history + [HumanMessage(content=enhanced_message)]
+    final_answer = default_answer
+    finished = False
 
-    final_answer = (
-        "I couldn't complete that request. Please try again."
-    )
-
-    for step in range(6):
-
-        response = agent_model.invoke(
-            [SystemMessage(content=NEX)] + messages
-        )
-
-        messages.append(response)
-
-        if not response.tool_calls:
-
-            final_answer = get_response_content(
-                response.content
+    try:
+        for _ in range(6):
+            response = agent_model.invoke(
+                [SystemMessage(content=NEX)] + working
             )
+            working.append(response)
 
-            break
+            if not response.tool_calls:
+                final_answer = get_response_content(response.content)
+                finished = True
+                break
 
-        for tool_call in response.tool_calls:
+            for tool_call in response.tool_calls:
+                tool_name = tool_call["name"]
+                tool_args = tool_call["args"]
+                tool_id = tool_call["id"]
 
-            tool_name = tool_call["name"]
-            tool_args = tool_call["args"]
-            tool_id = tool_call["id"]
+                trace = {
+                    "tool": tool_name,
+                    "arguments": str(tool_args),
+                    "status": "Running",
+                }
+                st.session_state.agent_trace.append(trace)
 
-            st.session_state.agent_trace.append({
-                "tool": tool_name,
-                "arguments": str(tool_args),
-                "status": "Running"
-            })
+                selected_tool = TOOL_MAP.get(tool_name)
 
-            selected_tool = TOOL_MAP.get(tool_name)
+                if selected_tool:
+                    try:
+                        result = selected_tool.invoke(tool_args)
+                    except Exception as error:
+                        result = f"An error occurred while using the tool: {error}"
+                else:
+                    result = "The requested tool is unavailable."
 
-            if selected_tool:
+                trace["status"] = "Completed"
+                trace["result"] = str(result)
 
-                try:
-                    result = selected_tool.invoke(tool_args)
-
-                except Exception as error:
-                    result = (
-                        f"An error occurred while using the tool: {error}"
-                    )
-
-            else:
-                result = "The requested tool is unavailable."
-
-            st.session_state.agent_trace[-1]["status"] = "Completed"
-            st.session_state.agent_trace[-1]["result"] = str(result)
-
-            messages.append(
-                ToolMessage(
-                    content=str(result),
-                    tool_call_id=tool_id
+                working.append(
+                    ToolMessage(content=str(result), tool_call_id=tool_id)
                 )
-            )
 
-    st.session_state.agent_messages = messages
+    except Exception as error:
+        final_answer = f"Sorry, something went wrong while contacting the AI: {error}"
+        finished = False
+
+    if finished:
+        # Store the plain question in memory, not the long retrieved context
+        working[len(history)] = HumanMessage(content=user_message)
+        st.session_state.agent_messages = working
+    else:
+        # Keep history valid (no dangling tool calls)
+        st.session_state.agent_messages = history + [
+            HumanMessage(content=user_message),
+            AIMessage(content=final_answer),
+        ]
 
     return final_answer
 
+
 # ==================================================
-# 8. SESSION MEMORY
+# 8. SESSION STATE AND NAVIGATION
 # ==================================================
 
 if "agent_messages" not in st.session_state:
@@ -831,29 +705,41 @@ if "agent_messages" not in st.session_state:
 
 if "chat_display" not in st.session_state:
     st.session_state.chat_display = []
+
 if "agent_trace" not in st.session_state:
     st.session_state.agent_trace = []
 
-# ==================================================
-# 9. SIDEBAR
-# ==================================================
+if "nav_page" not in st.session_state:
+    st.session_state.nav_page = "Home"
+
 
 def go_to_page(page_name):
     st.session_state.nav_page = page_name
+
+
+def go_back():
+    st.session_state.nav_page = "Home"
 
 
 def start_report():
     st.session_state.nav_page = "Submit a Report"
 
 
-if "nav_page" not in st.session_state:
-    st.session_state.nav_page = "Home"
+def new_conversation():
+    st.session_state.agent_messages = []
+    st.session_state.chat_display = []
+    st.session_state.agent_trace = []
+    st.session_state.nav_page = "AI Assistant"
 
+
+# ==================================================
+# 9. SIDEBAR
+# ==================================================
 
 with st.sidebar:
 
-   if Path("assets/nexora_logo.png").exists():
-    st.image("assets/nexora_logo.png", width=150)
+    if Path("assets/nexora_logo.png").exists():
+        st.image("assets/nexora_logo.png", width=150)
 
     st.title("NEXORA")
     st.caption("Your campus problem-solving assistant")
@@ -866,33 +752,25 @@ with st.sidebar:
             "Found Items",
             "AI Assistant",
             "Track a Report",
-            "Admin Dashboard"
+            "Admin Dashboard",
         ],
         key="nav_page",
-        label_visibility="collapsed"
+        label_visibility="collapsed",
     )
 
     st.divider()
 
-    st.button(
-        "＋ New Conversation",
-        use_container_width=True,
-        on_click=lambda: go_to_page("AI Assistant")
-    )
+    st.button("＋ New Conversation", on_click=new_conversation)
+
+
 # ==================================================
 # 10. HOME PAGE
 # ==================================================
 
-
-
 if page == "Home":
 
     st.title("Welcome to NEXORA 👋")
-
-    st.markdown(
-        "### Your campus problems, one smart solution."
-    )
-
+    st.markdown("### Your campus problems, one smart solution.")
     st.write(
         "NEXORA helps you report campus problems, "
         "find practical next steps, and track your reports."
@@ -900,55 +778,42 @@ if page == "Home":
 
     st.divider()
 
-    # MAIN ACTION CARDS
-
     col1, col2 = st.columns(2)
 
     with col1:
-
         st.markdown("### 📝 Report a Problem")
-
         st.write(
             "Report lost belongings, broken facilities, "
             "or campus service issues."
         )
-
-        st.button(
-            "Start a Report",
-            use_container_width=True,
-            on_click=start_report
-        )
+        st.button("Start a Report", on_click=start_report)
 
     with col2:
-
         st.markdown("### 🔍 Track a Report")
-
         st.write(
             "Check the current status of a report "
             "using its reference number."
         )
-
         st.button(
             "Track My Report",
-            use_container_width=True,
             on_click=go_to_page,
-            args=("Track a Report",)
+            args=("Track a Report",),
         )
 
     st.divider()
 
     st.markdown("### 🎒 Found something on campus?")
-    st.write("Post an item you found or browse the list to help belongings get back to their owners.")
+    st.write(
+        "Post an item you found or browse the list to help "
+        "belongings get back to their owners."
+    )
     st.button(
         "Open Found Items",
-        use_container_width=True,
         on_click=go_to_page,
-        args=("Found Items",)
+        args=("Found Items",),
     )
 
     st.divider()
-
-    # FEATURES
 
     st.markdown("### What can NEXORA help with?")
 
@@ -968,20 +833,21 @@ if page == "Home":
 
     st.divider()
 
-    # FOOTER
-
     st.markdown(
         "<div style='text-align:center; padding:15px;'>"
         "<h4>NEXORA 🎓</h4>"
         "<p>Your campus problem-solving assistant.</p>"
         "</div>",
-        unsafe_allow_html=True
+        unsafe_allow_html=True,
     )
+
+
 # ==================================================
 # 11. SUBMIT A REPORT
 # ==================================================
 
 elif page == "Submit a Report":
+
     st.button("← Back to Home", on_click=go_back)
     st.title("📝 Submit a Campus Report")
     st.write(
@@ -992,25 +858,21 @@ elif page == "Submit a Report":
     with st.form("campus_report_form", clear_on_submit=True):
         category = st.selectbox(
             "What type of problem is it?",
-            ["Lost item", "Facility issue", "Service issue", "Other"]
+            REPORT_CATEGORIES,
         )
 
         description = st.text_area(
             "Describe the problem",
             placeholder="Explain what happened...",
-            height=130
+            height=130,
         )
 
         location = st.text_input(
             "Where did it happen?",
-            placeholder="e.g. ASTU library"
+            placeholder="e.g. ASTU library",
         )
 
-        submitted = st.form_submit_button(
-            "Submit Report",
-            type="primary",
-            use_container_width=True
-        )
+        submitted = st.form_submit_button("Submit Report", type="primary")
 
     if submitted:
         if not description.strip() or not location.strip():
@@ -1031,11 +893,13 @@ elif page == "Submit a Report":
             except Exception as error:
                 st.error(f"Sorry, your report could not be saved: {error}")
 
+
 # ==================================================
 # 12. FOUND ITEMS
 # ==================================================
 
 elif page == "Found Items":
+
     st.button("← Back to Home", on_click=go_back)
     st.title("🎒 Campus Found Items")
     st.write(
@@ -1049,38 +913,38 @@ elif page == "Found Items":
 
             item_name = st.text_input(
                 "Item name",
-                placeholder="e.g. Black water bottle"
+                placeholder="e.g. Black water bottle",
             )
 
             item_description = st.text_area(
                 "Description",
-                placeholder="Add helpful identifying details. Avoid posting private information.",
-                height=100
+                placeholder=(
+                    "Add helpful identifying details. "
+                    "Avoid posting private information."
+                ),
+                height=100,
             )
 
             found_location = st.text_input(
                 "Where did you find it?",
-                placeholder="e.g. ASTU library, near the study area"
+                placeholder="e.g. ASTU library, near the study area",
             )
 
             found_date = st.text_input(
                 "When did you find it?",
-                placeholder="e.g. December 8, afternoon"
+                placeholder="e.g. December 8, afternoon",
             )
 
             item_photo = st.file_uploader(
                 "Upload a photo of the item",
-                type=["jpg", "jpeg", "png", "webp"]
+                type=["jpg", "jpeg", "png", "webp"],
             )
 
-            camera_photo = st.camera_input(
-                "Or take a photo"
-            )
+            camera_photo = st.camera_input("Or take a photo")
 
             item_submitted = st.form_submit_button(
                 "Post Found Item",
                 type="primary",
-                use_container_width=True
             )
 
         if item_submitted:
@@ -1089,36 +953,28 @@ elif page == "Found Items":
                 item_name.strip(),
                 item_description.strip(),
                 found_location.strip(),
-                found_date.strip()
+                found_date.strip(),
             ]):
                 st.error("Please complete all fields before posting.")
 
             else:
                 try:
                     selected_photo = (
-                        camera_photo
-                        if camera_photo is not None
-                        else item_photo
+                        camera_photo if camera_photo is not None else item_photo
                     )
-
-                    photo_path = (
-                        save_item_photo(selected_photo)
-                        if selected_photo is not None
-                        else None
-                    )
+                    photo_path = save_item_photo(selected_photo)
 
                     item_reference = save_found_item(
                         item_name,
                         item_description,
                         found_location,
                         found_date,
-                        photo_path
+                        photo_path,
                     )
 
                     st.success("Your found-item post has been added!")
                     st.markdown("**Post reference number**")
                     st.code(item_reference, language=None)
-
                     st.info(
                         "This post is stored in this local demo database. "
                         "It is not automatically sent to ASTU staff."
@@ -1130,7 +986,7 @@ elif page == "Found Items":
     st.divider()
     st.subheader("Items reported as found")
 
-    with sqlite3.connect(REPORT_DB) as conn:
+    with get_conn() as conn:
         found_items = conn.execute(
             """
             SELECT id, item_name, description, location,
@@ -1139,6 +995,7 @@ elif page == "Found Items":
             ORDER BY posted_at DESC
             """
         ).fetchall()
+
     if not found_items:
         st.info(
             "No items have been posted yet. "
@@ -1159,9 +1016,7 @@ elif page == "Found Items":
                     st.caption(item[6])
 
                 st.write(item[2])
-                st.caption(
-                    f"**Found at:** {item[3]}  ·  **When:** {item[4]}"
-                )
+                st.caption(f"**Found at:** {item[3]}  ·  **When:** {item[4]}")
 
                 if item[7] and Path(item[7]).exists():
                     st.image(item[7], width=250)
@@ -1175,46 +1030,40 @@ elif page == "Found Items":
         "trusted staff member for help."
     )
 
+
 # ==================================================
 # 13. AI ASSISTANT
 # ==================================================
+
 elif page == "AI Assistant":
+
     st.button("← Back to Home", on_click=go_back)
     st.title("🤖 NEXORA AI Assistant")
     st.write("Your campus problems, one smart solution.")
 
-    # Display previous chat messages
     for message in st.session_state.chat_display:
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
 
-    # Chat input
     user_input = st.chat_input("Ask NEXORA for campus help...")
 
     if user_input:
-        # Show the student's message
-        st.session_state.chat_display.append({
-            "role": "user",
-            "content": user_input
-        })
+        st.session_state.chat_display.append(
+            {"role": "user", "content": user_input}
+        )
 
         with st.chat_message("user"):
             st.markdown(user_input)
 
-        # Get response from the agent
         with st.chat_message("assistant"):
             with st.spinner("NEXORA is thinking..."):
                 answer = run_agent(user_input)
-
             st.markdown(answer)
 
-        # Save assistant response
-        st.session_state.chat_display.append({
-            "role": "assistant",
-            "content": answer
-        })
+        st.session_state.chat_display.append(
+            {"role": "assistant", "content": answer}
+        )
 
-    # Agent activity / tool trace
     with st.expander("🔍 NEXORA Agent Activity"):
         if st.session_state.agent_trace:
             for activity in st.session_state.agent_trace:
@@ -1228,14 +1077,16 @@ elif page == "AI Assistant":
                 st.divider()
         else:
             st.caption("No tool activity yet.")
+
+
 # ==================================================
-# 14. TRACK A REPORT PAGE
+# 14. TRACK A REPORT
 # ==================================================
 
 elif page == "Track a Report":
+
     st.button("← Back to Home", on_click=go_back)
     st.title("🔍 Track Your Report")
-
     st.write(
         "Enter the reference number you received "
         "when your report was submitted."
@@ -1243,18 +1094,14 @@ elif page == "Track a Report":
 
     reference = st.text_input(
         "Report reference number",
-        placeholder="Example: A1B2C3D4"
+        placeholder="Example: NEX-A1B2C3D4",
     )
 
-    if st.button(
-        "Check Report",
-        type="primary"
-    ):
+    if st.button("Check Report", type="primary"):
 
         if reference.strip():
 
-            with sqlite3.connect(REPORT_DB) as conn:
-
+            with get_conn() as conn:
                 report = conn.execute(
                     """
                     SELECT id, category, description,
@@ -1262,28 +1109,19 @@ elif page == "Track a Report":
                     FROM reports
                     WHERE id = ?
                     """,
-                    (reference.strip().upper(),)
+                    (normalize_reference(reference),),
                 ).fetchone()
 
             if report:
-
                 st.success("Report found!")
-
                 st.markdown(f"### {report[1]}")
-
                 st.write("**Reference:**", report[0])
                 st.write("**Description:**", report[2])
                 st.write("**Location:**", report[3])
                 st.write("**Submitted:**", report[4])
-
-                st.info(
-                    f"Current status: {report[5]}"
-                )
-
+                st.info(f"Current status: {report[5]}")
             else:
-                st.error(
-                    "No report found. Check your reference number."
-                )
+                st.error("No report found. Check your reference number.")
 
         else:
             st.warning("Please enter a reference number.")
@@ -1294,16 +1132,15 @@ elif page == "Track a Report":
 # ==================================================
 
 elif page == "Admin Dashboard":
+
     st.button("← Back to Home", on_click=go_back)
     st.title("📊 NEXORA Admin Dashboard")
-
     st.caption(
         "Local demonstration dashboard. "
         "This page is not protected by admin authentication."
     )
 
-    with sqlite3.connect(REPORT_DB) as conn:
-
+    with get_conn() as conn:
         reports = conn.execute(
             """
             SELECT id, category, description,
@@ -1314,111 +1151,50 @@ elif page == "Admin Dashboard":
         ).fetchall()
 
     total = len(reports)
-
-    submitted = sum(
-        1 for report in reports
-        if report[5] == "Submitted"
-    )
-
-    in_progress = sum(
-        1 for report in reports
-        if report[5] == "In Progress"
-    )
-
-    resolved = sum(
-        1 for report in reports
-        if report[5] == "Resolved"
-    )
+    submitted_count = sum(1 for r in reports if r[5] == "Submitted")
+    in_progress = sum(1 for r in reports if r[5] == "In Progress")
+    resolved = sum(1 for r in reports if r[5] == "Resolved")
 
     col1, col2, col3, col4 = st.columns(4)
-
     col1.metric("Total Reports", total)
-    col2.metric("Submitted", submitted)
+    col2.metric("Submitted", submitted_count)
     col3.metric("In Progress", in_progress)
     col4.metric("Resolved", resolved)
 
     st.divider()
-
     st.subheader("Submitted Reports")
 
     if reports:
 
-        for report in reports:
+        for report_id, category, description, location, created_at, status in reports:
 
-            (
-                report_id,
-                category,
-                description,
-                location,
-                created_at,
-                status
-            ) = report
-
-            with st.expander(
-                f"{category} | {report_id} | {status}"
-            ):
+            with st.expander(f"{category} | {report_id} | {status}"):
 
                 st.write("**Description:**", description)
                 st.write("**Location:**", location)
                 st.write("**Date:**", created_at)
 
-                new_status = st.selectbox(
-                    "Update report status",
-                    [
-                        "Submitted",
-                        "In Progress",
-                        "Resolved"
-                    ],
-                    index=[
-                        "Submitted",
-                        "In Progress",
-                        "Resolved"
-                    ].index(status),
-                    key=f"status_{report_id}"
+                current_index = (
+                    REPORT_STATUSES.index(status)
+                    if status in REPORT_STATUSES
+                    else 0
                 )
 
-                if st.button(
-                    "Save Status",
-                    key=f"save_{report_id}"
-                ):
+                new_status = st.selectbox(
+                    "Update report status",
+                    REPORT_STATUSES,
+                    index=current_index,
+                    key=f"status_{report_id}",
+                )
 
-                    with sqlite3.connect(REPORT_DB) as conn:
-
+                if st.button("Save Status", key=f"save_{report_id}"):
+                    with get_conn() as conn:
                         conn.execute(
-                            """
-                            UPDATE reports
-                            SET status = ?
-                            WHERE id = ?
-                            """,
-                            (new_status, report_id)
+                            "UPDATE reports SET status = ? WHERE id = ?",
+                            (new_status, report_id),
                         )
-
                     st.success("Report status updated!")
                     st.rerun()
 
     else:
-
         st.info("No reports have been submitted yet.")
-
- 
-def save_item_photo(photo):
-    if photo is None:
-        return None
-
-    upload_dir = Path("item_photos")
-    upload_dir.mkdir(exist_ok=True)
-
-    extension = Path(photo.name).suffix.lower()
-
-    if extension not in [".jpg", ".jpeg", ".png", ".webp"]:
-        raise ValueError("Please upload a JPG, PNG, or WEBP image.")
-
-    filename = f"{uuid.uuid4().hex}{extension}"
-    image_path = upload_dir / filename
-
-    image_path.write_bytes(photo.getvalue())
-
-    return str(image_path)
-
-
-
